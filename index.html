@@ -49,22 +49,6 @@
       font-size: 0.82rem;
       margin-bottom: 16px;
     }
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .tab-btn {
-      flex: 1;
-      padding: 10px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
-    }
     .section-title { font-size: 0.95rem; color: var(--muted); margin: 16px 0 10px; text-transform: uppercase; letter-spacing: 0.05em; }
     .menu-item {
       background: var(--card);
@@ -113,7 +97,7 @@
     }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
-    .field input, .field textarea {
+    .field input {
       width: 100%;
       background: var(--bg);
       border: 1px solid var(--border);
@@ -195,13 +179,6 @@
     📍 <strong>Location Notice:</strong> Dine-in orders verify your location so only guests inside the restaurant can send orders to the kitchen.
   </div>
 
-  <!-- Order Type Switcher -->
-  <div class="tabs">
-    <button class="tab-btn active" data-type="Dine-in" onclick="setOrderType('Dine-in')">Dine-In</button>
-    <button class="tab-btn" data-type="Takeaway" onclick="setOrderType('Takeaway')">Takeaway</button>
-    <button class="tab-btn" data-type="Delivery" onclick="setOrderType('Delivery')">Delivery</button>
-  </div>
-
   <!-- Menu List -->
   <div class="section-title">Menu</div>
   <div id="menuContainer"></div>
@@ -244,16 +221,6 @@
         <div id="loyaltyNote" style="font-size:0.78rem; color:var(--muted); margin-top:4px;"></div>
       </div>
     </div>
-
-    <div class="field hidden" id="pickupField">
-      <label>Pickup Time *</label>
-      <input type="text" id="pickupTime" placeholder="e.g. 8:30 PM or In 20 mins" />
-    </div>
-
-    <div class="field hidden" id="addressField">
-      <label>Delivery Address *</label>
-      <textarea id="deliveryAddress" rows="2" placeholder="House/Flat no, Landmark, Area"></textarea>
-    </div>
   </div>
 
   <!-- Bill Summary -->
@@ -281,7 +248,7 @@
       Amount Payable: <strong id="receiptTotal">₹0</strong>
     </div>
     <div style="background:var(--bg); padding:12px; border-radius:8px; font-size:0.84rem; color:var(--muted); margin-top:12px;">
-      Pay via Cash or UPI at counter/delivery.<br/>
+      Pay via Cash or UPI at counter.<br/>
       <strong style="color:var(--text);" id="upiDisplay">UPI: restaurant@upi</strong><br/>
       Your new loyalty tokens will unlock automatically once payment is marked <strong>Paid</strong>.
     </div>
@@ -302,9 +269,8 @@
   const CONFIG = {
     restaurantName: "Sessions Restaurant",
     upiId: "yourupi@okaxis",
-    // Replace with your n8n production webhook base URL (no trailing slash)
-    n8nBaseUrl: "https://YOUR_N8N_DOMAIN/webhook",
-    requireOtpForRedemption: false, // Set true once WhatsApp OTP is live
+    n8nBaseUrl: "https://binodbuilds.app.n8n.cloud/webhook",
+    requireOtpForRedemption: false,
     maxRedeemPercent: 0.25 // Max 25% of subtotal redeemable
   };
 
@@ -318,37 +284,24 @@
   ];
   // =================================================
 
-  let orderType = "Dine-in";
+  const orderType = "Dine-in";
   let cart = {}; // { id: { qty, note } }
   let availableTokens = 0;
   let serverOtp = null;
   let otpVerified = false;
 
-  // Initialize page from URL query (?table=3)
+  // Initialize page from URL query (?table=4)
   document.getElementById("restName").textContent = CONFIG.restaurantName;
   document.getElementById("upiDisplay").textContent = "UPI: " + CONFIG.upiId;
   const params = new URLSearchParams(window.location.search);
-  const urlTable = (params.get("table") || "").trim();
-  const urlType = params.get("type");
+  const urlTable = (params.get("table") || params.get("Table") || "").trim();
 
-  function syncTableDisplay() {
-    const lockedBox = document.getElementById("lockedTableField");
-    const lockedText = document.getElementById("lockedTableDisplay");
-    if (orderType === "Dine-in" && urlTable) {
-      lockedBox.classList.remove("hidden");
-      lockedText.textContent = "Table #" + urlTable;
-      document.getElementById("tableBadge").textContent = "Table #" + urlTable;
-    } else {
-      lockedBox.classList.add("hidden");
-      document.getElementById("tableBadge").textContent =
-        orderType === "Dine-in" ? "Dine-In" : orderType;
-    }
-  }
-
-  if (urlType && ["Dine-in", "Takeaway", "Delivery"].includes(urlType)) {
-    setOrderType(urlType);
+  if (urlTable) {
+    document.getElementById("lockedTableField").classList.remove("hidden");
+    document.getElementById("lockedTableDisplay").textContent = "Table #" + urlTable;
+    document.getElementById("tableBadge").textContent = "Table #" + urlTable;
   } else {
-    syncTableDisplay();
+    document.getElementById("tableBadge").textContent = "Dine-In";
   }
 
   function renderMenu() {
@@ -392,16 +345,6 @@
     else cart[id].note = val;
     renderMenu();
     updateTotals();
-  }
-
-  function setOrderType(type) {
-    orderType = type;
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.type === type);
-    });
-    document.getElementById("pickupField").classList.toggle("hidden", type !== "Takeaway");
-    document.getElementById("addressField").classList.toggle("hidden", type !== "Delivery");
-    syncTableDisplay();
   }
 
   function getSubtotal() {
@@ -520,26 +463,18 @@
 
     const name = document.getElementById("custName").value.trim();
     const phone = document.getElementById("custPhone").value.trim();
-    const tableNo = urlTable;
-    const pickupTime = document.getElementById("pickupTime").value.trim();
-    const address = document.getElementById("deliveryAddress").value.trim();
 
     if (!name || phone.length < 10) return showError("Please enter your name and 10-digit phone number.");
-    if (orderType === "Dine-in" && !tableNo) {
+    if (!urlTable) {
       return showError("Please scan your table QR code so your table number is detected automatically.");
     }
-    if (orderType === "Takeaway" && !pickupTime) return showError("Please enter a Pickup Time.");
-    if (orderType === "Delivery" && !address) return showError("Please enter your Delivery Address.");
 
     const btn = document.getElementById("submitBtn");
     btn.disabled = true;
     btn.textContent = "Verifying...";
 
     try {
-      let coords = { lat: null, lng: null };
-      if (orderType === "Dine-in") {
-        coords = await getLocation();
-      }
+      const coords = await getLocation();
 
       const itemsList = [];
       const changesList = [];
@@ -557,11 +492,11 @@
       const tokensRedeemed = getValidRedemption();
       const payload = {
         order_type: orderType,
-        table_no: orderType === "Dine-in" ? tableNo : orderType,
+        table_no: urlTable,
         customer_name: name,
         customer_phone: phone,
-        address: address,
-        pickup_time: pickupTime,
+        address: "",
+        pickup_time: "",
         items: itemsList.join(", "),
         changes: changesList.join(" | ") || "None",
         qty: totalQty,
@@ -581,7 +516,7 @@
 
       const result = await res.json();
       if (!res.ok || result.status === "rejected" || result.status === "error") {
-        throw result.message || "Order could not be placed. Make sure you are inside the restaurant for Dine-in.";
+        throw result.message || "Order could not be placed. Make sure you are inside the restaurant.";
       }
 
       // Show Confirmation Screen
