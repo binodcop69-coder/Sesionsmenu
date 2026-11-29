@@ -17,7 +17,7 @@
       --danger: #ef4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding-bottom: 110px; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 140px; }
     header {
       background: var(--card);
       padding: 16px;
@@ -122,6 +122,15 @@
       border-radius: 8px;
       font-size: 0.92rem;
     }
+    .locked-table-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
     .row-inline { display: flex; gap: 8px; }
     .btn {
       background: var(--accent);
@@ -201,9 +210,10 @@
   <div class="card-box">
     <div class="section-title" style="margin-top:0;">Your Details</div>
 
-    <div class="field" id="tableField">
-      <label>Table Number</label>
-      <input type="text" id="tableNo" placeholder="e.g. 4" />
+    <!-- Auto-selected from QR (?table=...) when present -->
+    <div class="field hidden" id="lockedTableField">
+      <label>Table</label>
+      <div class="locked-table-box" id="lockedTableDisplay">Table #1</div>
     </div>
 
     <div class="field">
@@ -318,16 +328,27 @@
   document.getElementById("restName").textContent = CONFIG.restaurantName;
   document.getElementById("upiDisplay").textContent = "UPI: " + CONFIG.upiId;
   const params = new URLSearchParams(window.location.search);
-  const urlTable = params.get("table");
+  const urlTable = (params.get("table") || "").trim();
   const urlType = params.get("type");
 
-  if (urlTable) {
-    document.getElementById("tableNo").value = urlTable;
-    document.getElementById("tableNo").readOnly = true;
-    document.getElementById("tableBadge").textContent = "Table #" + urlTable;
+  function syncTableDisplay() {
+    const lockedBox = document.getElementById("lockedTableField");
+    const lockedText = document.getElementById("lockedTableDisplay");
+    if (orderType === "Dine-in" && urlTable) {
+      lockedBox.classList.remove("hidden");
+      lockedText.textContent = "Table #" + urlTable;
+      document.getElementById("tableBadge").textContent = "Table #" + urlTable;
+    } else {
+      lockedBox.classList.add("hidden");
+      document.getElementById("tableBadge").textContent =
+        orderType === "Dine-in" ? "Dine-In" : orderType;
+    }
   }
+
   if (urlType && ["Dine-in", "Takeaway", "Delivery"].includes(urlType)) {
     setOrderType(urlType);
+  } else {
+    syncTableDisplay();
   }
 
   function renderMenu() {
@@ -378,11 +399,9 @@
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.type === type);
     });
-    document.getElementById("tableField").classList.toggle("hidden", type !== "Dine-in");
     document.getElementById("pickupField").classList.toggle("hidden", type !== "Takeaway");
     document.getElementById("addressField").classList.toggle("hidden", type !== "Delivery");
-    document.getElementById("tableBadge").textContent =
-      type === "Dine-in" ? (urlTable ? "Table #" + urlTable : "Dine-In") : type;
+    syncTableDisplay();
   }
 
   function getSubtotal() {
@@ -501,12 +520,14 @@
 
     const name = document.getElementById("custName").value.trim();
     const phone = document.getElementById("custPhone").value.trim();
-    const tableNo = document.getElementById("tableNo").value.trim();
+    const tableNo = urlTable;
     const pickupTime = document.getElementById("pickupTime").value.trim();
     const address = document.getElementById("deliveryAddress").value.trim();
 
     if (!name || phone.length < 10) return showError("Please enter your name and 10-digit phone number.");
-    if (orderType === "Dine-in" && !tableNo) return showError("Please enter your Table Number.");
+    if (orderType === "Dine-in" && !tableNo) {
+      return showError("Please scan your table QR code so your table number is detected automatically.");
+    }
     if (orderType === "Takeaway" && !pickupTime) return showError("Please enter a Pickup Time.");
     if (orderType === "Delivery" && !address) return showError("Please enter your Delivery Address.");
 
